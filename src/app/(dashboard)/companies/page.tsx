@@ -230,6 +230,7 @@ export default function CompaniesPage() {
             : t("companies.modal.addTitle")
         }
         footer={null}
+        className="max-w-2xl"
       >
         <CompanyForm
           defaultValues={editingCompany ?? undefined}

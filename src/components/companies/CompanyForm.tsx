@@ -1,13 +1,30 @@
 "use client";
 
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useTranslation } from "react-i18next";
+import dynamic from "next/dynamic";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { MapPin, CheckCircle2 } from "lucide-react";
+import { reverseGeocode } from "@/utils/geocoding";
 import type { Company } from "@/types/database";
+
+const LocationPickerMap = dynamic(
+  () =>
+    import("@/components/companies/LocationPickerMap").then(
+      (mod) => mod.LocationPickerMap
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-[250px] animate-shimmer rounded-lg border border-border" />
+    ),
+  }
+);
 
 const companySchema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -39,6 +56,12 @@ export function CompanyForm({
   isSubmitting = false,
 }: CompanyFormProps) {
   const { t } = useTranslation();
+  const [latitude, setLatitude] = useState<number | null>(
+    defaultValues?.latitude ?? null
+  );
+  const [longitude, setLongitude] = useState<number | null>(
+    defaultValues?.longitude ?? null
+  );
 
   const form = useForm<CompanyFormValues>({
     resolver: zodResolver(companySchema),
@@ -57,6 +80,23 @@ export function CompanyForm({
     },
   });
 
+  const handleLocationSelect = async (lat: number, lng: number) => {
+    setLatitude(lat);
+    setLongitude(lng);
+
+    const currentAddress = form.getValues("address");
+    if (!currentAddress?.trim()) {
+      try {
+        const address = await reverseGeocode(lat, lng);
+        if (address) {
+          form.setValue("address", address);
+        }
+      } catch {
+        // silently ignore geocoding errors
+      }
+    }
+  };
+
   const handleSubmit = form.handleSubmit((data) => {
     onSubmit({
       name: data.name,
@@ -68,8 +108,8 @@ export function CompanyForm({
       country: data.country || null,
       city: data.city || null,
       address: data.address || null,
-      latitude: defaultValues?.latitude ?? null,
-      longitude: defaultValues?.longitude ?? null,
+      latitude,
+      longitude,
       owner_id: defaultValues?.owner_id ?? null,
       status: data.status || "prospect",
       source: data.source || null,
@@ -149,6 +189,34 @@ export function CompanyForm({
           placeholder={t("companies.modal.websitePlaceholder")}
         />
       </div>
+
+      {/* Location Picker Map */}
+      <div className="space-y-2">
+        <Label className="flex items-center gap-1.5">
+          <MapPin className="size-3.5" />
+          {t("companies.modal.location", { defaultValue: "Location on Map" })}
+        </Label>
+        <p className="text-xs text-muted-foreground">
+          {t("companies.modal.locationHint", {
+            defaultValue: "Click on the map to select company location",
+          })}
+        </p>
+        <LocationPickerMap
+          height={220}
+          latitude={latitude}
+          longitude={longitude}
+          onLocationSelect={handleLocationSelect}
+        />
+        {latitude !== null && longitude !== null && (
+          <div className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400">
+            <CheckCircle2 className="size-3.5" />
+            <span>
+              Location selected: {latitude.toFixed(6)}, {longitude.toFixed(6)}
+            </span>
+          </div>
+        )}
+      </div>
+
       <div className="flex justify-end gap-2 pt-4">
         <Button type="button" variant="outline" onClick={onCancel}>
           {t("common.cancel")}
